@@ -7,9 +7,9 @@
 
 The test build combines three changes on top of [Brian’s development branch](https://github.com/briand/uv-k1-k5v3-firmware-custom/tree/649e3091).
 
-- **CW audio** — A 5 ms gain ramp reduces the pop when switching from transmit back to receive.
-- **3.5 mm TRS key** — You can leave the TRS key input selected while installing firmware assets over the serial port.
-- **CWstat** — Enable **CW → CWstat** to reduce periodic interference by keeping the display static while listening. The display still updates when you key or use the controls. The default is **OFF**.
+- **CW audio** — A 5 ms gain ramp reduces the pop when switching from transmit back to receive. [Issue #69](https://github.com/briand/uv-k1-k5v3-firmware-custom/issues/69) · [PR #70](https://github.com/briand/uv-k1-k5v3-firmware-custom/pull/70)
+- **3.5 mm TRS key** — You can leave the TRS key input selected while installing firmware assets over the serial port. [Issue #67](https://github.com/briand/uv-k1-k5v3-firmware-custom/issues/67) · [PR #68](https://github.com/briand/uv-k1-k5v3-firmware-custom/pull/68)
+- **CWstat** — Enable **CW → CWstat** to reduce periodic interference by keeping the display static while listening. The display still updates when you key or use the controls. The default is **OFF**. [Issue #71](https://github.com/briand/uv-k1-k5v3-firmware-custom/issues/71) · [PR #72](https://github.com/briand/uv-k1-k5v3-firmware-custom/pull/72)
 
 ## [Brian’s original Brass releases](https://github.com/briand/uv-k1-k5v3-firmware-custom/releases)
 Pre-built `.bin` files and the matching CHIRP module are published with every release; you don't need to compile anything.
