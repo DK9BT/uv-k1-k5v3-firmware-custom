@@ -1,6 +1,17 @@
 # Brass - CW firmware for the UV-K1 and UV-K5 V3
 
-## 📦 [**Download prebuilt firmware to flash → Releases**](https://github.com/briand/uv-k1-k5v3-firmware-custom/releases)
+> [!WARNING]
+> **This is DK9BT’s unofficial test fork.** For everyday use, I recommend [Brian’s original Brass firmware](https://github.com/briand/uv-k1-k5v3-firmware-custom/releases).
+
+## [DK9BT test release — download and flashing instructions](https://github.com/DK9BT/uv-k1-k5v3-firmware-custom/releases/tag/cw-test-7595c69a)
+
+The test build combines three changes on top of [Brian’s development branch](https://github.com/briand/uv-k1-k5v3-firmware-custom/tree/649e3091).
+
+- **CW audio** — A 5 ms gain ramp reduces the pop when switching from transmit back to receive.
+- **3.5 mm TRS key** — You can leave the TRS key input selected while installing firmware assets over the serial port.
+- **CWstat** — Enable **CW → CWstat** to reduce periodic interference by keeping the display static while listening. The display still updates when you key or use the controls. The default is **OFF**.
+
+## [Brian’s original Brass releases](https://github.com/briand/uv-k1-k5v3-firmware-custom/releases)
 Pre-built `.bin` files and the matching CHIRP module are published with every release; you don't need to compile anything.
 
 ## ⚠️ Flash with UV Studio, and let it finish all three steps
