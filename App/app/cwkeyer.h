@@ -40,6 +40,10 @@ void CW_UpdateWPM();
 // Set the BK4819 Tone1 tuning gain and AF DAC gain for the CWvol level (0=off, 1-15).
 // The DAC gain also scales RX audio, so RX needs its own back before it's heard again
 // (RADIO_SetModulation or RADIO_SetupRegisters).
+#ifdef ENABLE_CW_SIDETONE_SWEEP
+void CW_ApplySidetoneGain(void);
+#endif
+
 void CW_SidetoneStart(uint16_t frequency);
 void CW_SidetoneRelease(void);
 void CW_SidetoneTick(uint32_t ms);
@@ -51,9 +55,37 @@ void CW_KeyerResetRuntime(void);
 // Optional: request reconfigure at next safe boundary (applied at gap or idle)
 void CW_KeyerReconfigure(bool enable);
 
-// Check keyer inputs before mode change: returns true if inputs valid, false to abort
+// CW_KeyerWanted: true when the TX VFO wants the keyer, CW or FMC with break-in on.
+// What to pass CW_KeyerReconfigure, and the gate for keyer-only features (macros,
+// roger). CW_PttIsKey: false in FMC's USB Port modes, where PTT stays the FM voice
+// PTT beside the paddle; true everywhere else the keyer runs, where PTT is a key.
+#ifdef ENABLE_FEAT_NR7Y_FMC
+bool CW_KeyerWanted(void);
+bool CW_PttIsKey(void);
+
+// Any key contact of the current input mode closed right now, read raw, without the
+// keyer FSMs or their debounce. FMC watches the wake press with it while the keyer
+// is held off, so the wake press never becomes an element.
+bool CW_KeyerAnyKeyDown(void);
+#else
+#include "radio.h"
+#define CW_KeyerWanted()  (gTxVfo->Modulation == MODULATION_CW)
+#define CW_PttIsKey()     true
+#endif
+
+typedef enum {
+	CW_KEYCHECK_OK = 0,    // inputs released: the mode can be used
+	CW_KEYCHECK_STUCK,     // a key input is held down
+	CW_KEYCHECK_USB_HOST,  // a USB port mode, but a host has the USB port
+} CW_KeyCheck_t;
+
+// Check keyer inputs before mode change; anything but CW_KEYCHECK_OK aborts it
 // new_mode: The CW_KeyInputType_t mode to validate
-bool CW_CheckKeyerInputs(uint8_t new_mode);
+CW_KeyCheck_t CW_CheckKeyerInputs(uint8_t new_mode);
+
+// Boot only, before the first CW_CheckKeyerInputs of a USB port mode: give a
+// host on the USB port the time to enumerate the radio, so the check sees it
+void CW_WaitForUsbHost(void);
 
 // Macro playback API
 // Start playback of macro (0-3). Sets playback active flag and loads macro.

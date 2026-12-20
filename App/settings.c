@@ -79,8 +79,12 @@ static const CW_SettingLimits_t s_cw_settings_limits[CW_SETTINGS_SIZE] = {
     { 0, 1, 0 },                                                         // CW_FARNSWORTH_AUTO
     { 0, CW_ROGER_TYPE_COUNT - 1, CW_ROGER_TYPE_NORMAL },                // CW_ROGER_TYPE
     { 0, CW_DISPLAY_COUNT - 1, CW_DISPLAY_1S },                          // CW_DISPLAY_DURATION
-    { 0, 1, 0 },                                                       // CW_DISP_STATIC
+    { 0, 1, 0 },                                                         // CW_USB_GROUNDED
+    { FMC_HANG_10MS_MIN, FMC_HANG_10MS_MAX, FMC_HANG_10MS_DEFAULT },     // FMC_HANG_10MS
+    { 0, 1, 0 },                                                         // CW_DISP_STATIC
 };
+
+uint8_t gCW_KeyInputMenuSaved;
 
 _Static_assert(offsetof(EEPROM_Config_t, CW_DISP_STATIC) - offsetof(EEPROM_Config_t, CW_SETTINGS)
                == CW_SETTINGS_SIZE - 1, "CW settings fields don't match CW_SETTINGS_SIZE");
@@ -532,6 +536,20 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
 
 #ifdef ENABLE_CW_MODULATOR
 	PY25Q16_ReadBuffer(CW_SETTINGS_ADDR, gEeprom.CW_SETTINGS, CW_SETTINGS_SIZE);
+	// Older DK9BT builds saved CWstat at +21 and left +22/+23 erased.
+	// Upstream saves a valid FMC hang byte even with FMC disabled. Check
+	// before applying defaults, so a saved CWgnd is never moved on its own.
+	if (gEeprom.CW_USB_GROUNDED <= 1 && gEeprom.FMC_HANG_10MS == 0xFF &&
+	    gEeprom.CW_DISP_STATIC == 0xFF) {
+		gEeprom.CW_DISP_STATIC = gEeprom.CW_USB_GROUNDED;
+		gEeprom.CW_USB_GROUNDED = 0;
+		gEeprom.FMC_HANG_10MS = FMC_HANG_10MS_DEFAULT;
+		const unsigned first = offsetof(EEPROM_Config_t, CW_USB_GROUNDED)
+		                     - offsetof(EEPROM_Config_t, CW_SETTINGS);
+		PY25Q16_WriteBuffer(CW_SETTINGS_ADDR + first, &gEeprom.CW_SETTINGS[first],
+		                    CW_SETTINGS_SIZE - first, false);
+	}
+
 	for (unsigned int i = 0; i < CW_SETTINGS_SIZE; i++) {
 		const CW_SettingLimits_t *lim = &s_cw_settings_limits[i];
 		if (gEeprom.CW_SETTINGS[i] < lim->min || gEeprom.CW_SETTINGS[i] > lim->max)
@@ -540,6 +558,7 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
 	if (gEeprom.CW_FARNSWORTH_WPM < CW_FARNSWORTH_WPM_MIN)
 		gEeprom.CW_FARNSWORTH_WPM = 0;
 	gEeprom.CW_KEY_INPUT = CW_KEY_INPUT_menu_to_bitmap[gEeprom.CW_KEY_INPUT_MENU];
+	gCW_KeyInputMenuSaved = gEeprom.CW_KEY_INPUT_MENU;
 #endif
 
     // 0F40..0F47
@@ -1308,7 +1327,14 @@ void SETTINGS_SaveSettings(void)
     PY25Q16_WriteBuffer(0x00A130, SecBuf, 0x08, false);
 
 #ifdef ENABLE_CW_MODULATOR
-    PY25Q16_WriteBuffer(CW_SETTINGS_ADDR, gEeprom.CW_SETTINGS, CW_SETTINGS_SIZE, false);
+    {
+        // the key input the user chose, not a boot-time handkey fallback
+        uint8_t cw[CW_SETTINGS_SIZE];
+        memcpy(cw, gEeprom.CW_SETTINGS, sizeof(cw));
+        cw[offsetof(EEPROM_Config_t, CW_KEY_INPUT_MENU) - offsetof(EEPROM_Config_t, CW_SETTINGS)] =
+            gCW_KeyInputMenuSaved;
+        PY25Q16_WriteBuffer(CW_SETTINGS_ADDR, cw, sizeof(cw), false);
+    }
 #endif
     // ---------------------
     // 0f40 - 0f48

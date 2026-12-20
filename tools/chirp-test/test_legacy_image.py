@@ -138,6 +138,21 @@ r._set_cw_msg(4, "NEW")
 check(raw(r, 0xD000, 16) == m._NR7Y_CW_MACRO_HDR and r._get_cw_msg(4) == "NEW",
       "macro save writes the header")
 
+# Editing FMC hang time must not turn a legacy DK9BT CWstat into CWgnd.
+for previous, expected in (
+        ((1, 255, 255), (0, 100, 1)),
+        ((0, 255, 255), (0, 100, 0)),
+        ((1, 150, 255), (1, 100, 255)),
+        ((1, 150, 0), (1, 100, 0)),
+        ((0, 150, 1), (0, 100, 1))):
+    image = bytearray(load(legacy_image())._mmap.get_packed())
+    image[0xA215:0xA218] = bytes(previous)
+    radio = load(bytes(image))
+    check(raw(radio, 0xA215, 3) == bytes(previous), "read preserves %s" % (previous,))
+    radio._cw_set("fmc_hang_10ms", 100)
+    check(raw(radio, 0xA215, 3) == bytes(expected), "CWgnd, FMChng, CWstat %s" % (expected,))
+
+
 # --- upload gate ------------------------------------------------------------
 def gate(reply, firmware="Brass v2.0"):
     m._readmem = lambda port, addr, n: reply
