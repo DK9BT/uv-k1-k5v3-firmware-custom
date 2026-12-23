@@ -30,6 +30,9 @@
     #include "app/fm.h"
 #endif
 #include "app/action.h"
+#ifdef ENABLE_FEAT_NR7Y_CW_ENUNCIATE
+#include "app/cwenunciate.h"
+#endif
 #include "app/generic.h"
 #include "app/menu.h"
 #include "app/scanner.h"
@@ -542,11 +545,6 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
 			*pMax = FMC_HANG_10MS_MAX;
 			break;
 #endif
-
-		case MENU_CW_STATIC:
-			*pMin = 0;
-			*pMax = 1;
-			break;
 
 		case MENU_CW_DISPLAY:
 			*pMin = 0;
@@ -1127,10 +1125,6 @@ void MENU_AcceptSetting(void)
 			break;
 #endif
 
-		case MENU_CW_STATIC:
-			gEeprom.CW_DISP_STATIC = gSubMenuSelection;
-			break;
-
 		case MENU_CW_DISPLAY:
 			gEeprom.CW_DISPLAY_DURATION = gSubMenuSelection;
 			break;
@@ -1632,10 +1626,6 @@ void MENU_ShowCurrentSetting(void)
 			gSubMenuSelection = gEeprom.FMC_HANG_10MS;
 			break;
 #endif
-
-		case MENU_CW_STATIC:
-			gSubMenuSelection = gEeprom.CW_DISP_STATIC;
-			break;
 
 		case MENU_CW_DISPLAY:
 			gSubMenuSelection = gEeprom.CW_DISPLAY_DURATION;
@@ -2629,8 +2619,29 @@ static void MENU_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
     }
 }
 
+#ifdef ENABLE_FEAT_NR7Y_CW_ENUNCIATE
+// What a key can change about the menu position, but the selection, packed one
+// byte each. When it or the selection moves, CW enunciation reads the new
+// position: scrolling the categories or items, going in or out of a level, or
+// changing a value.
+static uint32_t MENU_Position(void)
+{
+    uint32_t level = gIsInSubMenu;
+#ifdef ENABLE_FEAT_F4HWN_MENU_CAT
+    level |= (uint32_t)gMenuLevel << 1;
+#endif
+    return gMenuCursor | level << 8 | (uint32_t)gAskForConfirmation << 16
+        | (uint32_t)gInputBoxIndex << 24;
+}
+#endif
+
 void MENU_ProcessKeys(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 {
+#ifdef ENABLE_FEAT_NR7Y_CW_ENUNCIATE
+    const uint32_t position  = MENU_Position();
+    const int32_t  selection = gSubMenuSelection;
+#endif
+
     switch (Key)
     {
         case KEY_0...KEY_9:
@@ -2698,4 +2709,9 @@ void MENU_ProcessKeys(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
             gMenuCountdown = menu_timeout_500ms;
         }
     }
+
+#ifdef ENABLE_FEAT_NR7Y_CW_ENUNCIATE
+    if (MENU_Position() != position || gSubMenuSelection != selection)
+        CW_EnunciateMenu();
+#endif
 }

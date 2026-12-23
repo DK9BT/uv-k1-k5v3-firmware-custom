@@ -3,7 +3,13 @@
 > [!WARNING]
 > **This is DK9BT’s unofficial test fork.** For everyday use, I recommend [Brian’s original Brass firmware](https://github.com/briand/uv-k1-k5v3-firmware-custom/releases).
 
-## [DK9BT test release — download and flashing instructions](https://github.com/DK9BT/uv-k1-k5v3-firmware-custom/releases/tag/cw-test-7595c69a)
+## Current DK9BT main
+
+This branch builds [Brass v3.1](https://github.com/briand/uv-k1-k5v3-firmware-custom/releases/tag/v3.1) with the 2.5 ms RX audio fade from [PR #86](https://github.com/briand/uv-k1-k5v3-firmware-custom/pull/86). It reduces the speaker click on the first CW key-down during active reception ([issue #85](https://github.com/briand/uv-k1-k5v3-firmware-custom/issues/85)). The fade adds about 2.5 ms to that first key-down and skips subsequent elements during hang time.
+
+The older test build below includes CWstat and separate TIM3 ramps. Current main uses Brian’s v3.1 display, PA and sidetone handling.
+
+## [Earlier DK9BT test release — download and flashing instructions](https://github.com/DK9BT/uv-k1-k5v3-firmware-custom/releases/tag/cw-test-7595c69a)
 
 The test build combines four changes on top of [Brian’s development branch](https://github.com/briand/uv-k1-k5v3-firmware-custom/tree/649e3091).
 
@@ -12,13 +18,13 @@ The test build combines four changes on top of [Brian’s development branch](ht
 - **CWstat** — Enable **CW → CWstat** to reduce periodic interference by keeping the display static while listening. The display still updates when you key or use the controls. The default is **OFF**. [Issue #71](https://github.com/briand/uv-k1-k5v3-firmware-custom/issues/71) · [PR #72](https://github.com/briand/uv-k1-k5v3-firmware-custom/pull/72)
 - **CW PA bias and sidetone** — TIM3 shapes the start and end of each CW element with 5 ms raised-cosine ramps to reduce audible clicks. With break-in off, only the sidetone ramp runs. [Issue #73](https://github.com/briand/uv-k1-k5v3-firmware-custom/issues/73) · [PR #74](https://github.com/briand/uv-k1-k5v3-firmware-custom/pull/74)
 
-## [Brian’s original Brass releases](https://github.com/briand/uv-k1-k5v3-firmware-custom/releases)
+## 📦 [**Download prebuilt firmware to flash → Releases**](https://github.com/briand/uv-k1-k5v3-firmware-custom/releases)
 Pre-built `.bin` files and the matching CHIRP module are published with every release; you don't need to compile anything.
 
 ## ⚠️ Flash with UV Studio, and let it finish all three steps
 
 > [!CAUTION]
-> Releases v2.1 and up keep their fonts and menu text in the radio's external flash, outside the firmware image itself. The `.bin` carries both, and only [UV Studio](https://armel.github.io/uvstudio/#flash) writes both. Load the `.bin` as a local file, click `Flash Firmware`, and **leave the radio connected until UV Studio has finished all three steps**:
+> Releases v3.0 and up keep their fonts and menu text in the radio's external flash, outside the firmware image itself. The `.bin` carries both, and only [UV Studio](https://armel.github.io/uvstudio/#flash) writes both. Load the `.bin` as a local file, click `Flash Firmware`, and **leave the radio connected until UV Studio has finished all three steps**:
 >
 > 1. **Flash the firmware** (DFU mode)
 > 2. **Radio restart** (automatic)
@@ -31,7 +37,7 @@ Pre-built `.bin` files and the matching CHIRP module are published with every re
 ## 📖 [**Documentation site →**](https://briand.github.io/cw-firmware-docs/)
 Full menu reference, rework guides and release notes for each version live here.
 
-- **Calibration dump and restore (fixed in v2.1):** on every NR7Y/Brass release for the UV-K1 / UV-K5 V3 up to v2.0, UV Studio and UV Tools read and wrote calibration at the wrong address, because they choose it from the firmware's version number. The radio's real calibration was never touched. A dump made under those releases is not your calibration, so discard it. A restore under them wrote that file over memory channels 481-512 instead of the calibration, so check those channels if you ever did one. From v2.1, dump and restore work correctly. Dumps and restores done under official F4HWN Fusion were always correct.
+- **Calibration dump and restore (fixed in v3.0):** on every NR7Y/Brass release for the UV-K1 / UV-K5 V3 up to v2.0, UV Studio and UV Tools read and wrote calibration at the wrong address, because they choose it from the firmware's version number. The radio's real calibration was never touched. A dump made under those releases is not your calibration, so discard it. A restore under them wrote that file over memory channels 481-512 instead of the calibration, so check those channels if you ever did one. From v3.0, dump and restore work correctly. Dumps and restores done under official F4HWN Fusion were always correct.
 
 ## ⚠️ Upgrading from v1.x to v2.0: back up with CHIRP first
 
@@ -72,6 +78,7 @@ This repository builds on the [F4HWN codebase](https://github.com/armel/uv-k1-k5
 - External paddle support with no rework through a custom USB cable
 - Macro message recording by keying and playback
 - Code Practice mode with optional flashlight LED sending
+- CW enunciation for operating without the screen: with `CWenun` on, the menu is read out in CW on the sidetone as you move through categories, items and values, along with mode changes, entering Code Practice, and the CW speed popup. The `CW READ ITEM` key action reads the menu position, or on the main screen the channel name, channel number or frequency, whatever `CWenun` is set to. Power on holding side key 2 alone to turn `CWenun` on and set side key 2 to `CW READ ITEM` (short) and `CW SPEED` (long); the radio sends `RRR` once it is up.
 
 > [!WARNING]
 > This firmware mod, perhaps more than some, changes the radio hardware behavior in significant ways. While every attempt is made to do this in a way that allows the hardware to operate properly and within spec for Amateur Radio service, no guarantee or warranty is given to any effect of proper performance nor against damage to the radio hardware itself. Use at your own risk.

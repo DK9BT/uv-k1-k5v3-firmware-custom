@@ -34,20 +34,33 @@ typedef enum {
 // Periodic handler: drive CW state machine and return actions to apply
 CW_Action_t CW_HandleState(void);
 
+// True in the last CW_FADE_MS before key-up, when the RF should fade (RADIO_CW_Fade).
+// The keyer and playback know when an element ends; above CW_FADE_MAX_WPM they don't
+// fade, which would eat too much of a dit. A straight key and a bug's dah fade at any
+// speed, during the wait that debounces their release, so nothing is lost. That turns
+// false again if the contact closes after all.
+#define CW_FADE_MS       8u
+#define CW_FADE_MAX_WPM  30u
+bool CW_ElementEnding(void);
+
 // Set CW keyer speed from EEPROM; updates internal timing parameters
 void CW_UpdateWPM();
 
-// Set the BK4819 Tone1 tuning gain and AF DAC gain for the CWvol level (0=off, 1-15).
-// The DAC gain also scales RX audio, so RX needs its own back before it's heard again
-// (RADIO_SetModulation or RADIO_SetupRegisters).
-#ifdef ENABLE_CW_SIDETONE_SWEEP
-void CW_ApplySidetoneGain(void);
-#endif
+// Fade active RX before reconfiguring the receiver for CW TX. Blocks for
+// about 2.5 ms in the main loop, or returns immediately at DAC gain zero.
+void CW_FadeRxAudio(void);
 
-void CW_SidetoneStart(uint16_t frequency);
-void CW_SidetoneRelease(void);
-void CW_SidetoneTick(uint32_t ms);
-void CW_SidetoneStop(void);
+// The sidetone, on the BK4819's Tone1 through AF_ALAM, keyed without clicks (how and why
+// is in cwkeyer.c). Prepare sets the tone gain for the CWvol level (0 = off, 1-15) and the
+// AF DAC gain to 0; call it before switching the AF to ALAM. On and Off each block for
+// about 2.5 ms while they ramp the DAC gain, and Off leaves it at 0. The DAC gain also
+// scales RX audio, so RX needs its own back before it's heard again (RADIO_SetModulation
+// or RADIO_SetupRegisters). Main loop only.
+void CW_SidetonePrepare(void);
+void CW_SidetoneOn(uint32_t frequency);  // Hz
+void CW_SidetoneOff(void);
+// Clear the level a stopped tone holds. Off does it already, except in keyed FMC.
+void CW_SidetoneReset(void);
 
 // Reset keyer state, to transition modes like CPO safely
 void CW_KeyerResetRuntime(void);
@@ -121,11 +134,11 @@ bool CW_PlaybackIsCue(void);
 // key is held
 bool CW_KeyerIsIdle(void);
 
-// The playback element just keyed lost setup_ms to TX/sidetone setup before it was
-// heard; add that back so it goes out full length. Playback only: stretching the
-// paddle keyer's timeline the same way puts it out of step with the operator's
-// squeezes, so hand keying keeps its first-element clipping.
-void CW_PlaybackExtendElement(uint32_t setup_ms);
+// The playback element just keyed lost some time to TX/sidetone setup, which began at
+// setup_start_ms, before it was heard; add that back so it goes out full length.
+// Playback only: stretching the paddle keyer's timeline the same way puts it out of
+// step with the operator's squeezes, so hand keying keeps its first-element clipping.
+void CW_PlaybackExtendElement(uint32_t setup_start_ms);
 
 // Stop playback and cancel any pending repeat
 void CW_StopPlayback(void);

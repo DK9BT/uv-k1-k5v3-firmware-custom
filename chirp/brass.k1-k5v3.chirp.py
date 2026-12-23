@@ -614,15 +614,17 @@ def _nr7y_schema_from_image(img):
 # dropped. USB and CW have no narrow names (CHIRP has NCW but no NUSB), so the
 # column is the only place for theirs.
 NR7Y_FILTER_LIST = ["Wide", "Narrow"]
+NR7Y_MOD_FM = 0
 NR7Y_MOD_USB = 2
 NR7Y_MOD_CW = 3
-# FMC (FM with the CW keyer on top) has no CHIRP mode of its own. It shows as FM
-# or NFM, and writing an FM-family name back keeps a stored FMC channel FMC.
+# FMC (FM with the CW keyer on top) has no CHIRP mode of its own, and CHIRP
+# refuses names outside its list. It shows as FM or NFM with the CW Keyer
+# column On; see _nr7y_keyer_setting().
 NR7Y_MOD_FMC = 4
 
 # modulation -> (wide mode name, narrow mode name)
 _NR7Y_MODE_NAME = {
-    0: ("FM", "NFM"),
+    NR7Y_MOD_FM: ("FM", "NFM"),
     1: ("AM", "NAM"),
     NR7Y_MOD_USB: ("USB", "USB"),
     NR7Y_MOD_CW: ("CW", "CW"),
@@ -632,8 +634,8 @@ _NR7Y_MODE_NAME = {
 # mode name -> (modulation, the filter bit the name fixes, or None where the
 # name says nothing about it)
 _NR7Y_MODE_BITS = {
-    "FM":  (0, 0),
-    "NFM": (0, 1),
+    "FM":  (NR7Y_MOD_FM, 0),
+    "NFM": (NR7Y_MOD_FM, 1),
     "AM":  (1, 0),
     "NAM": (1, 1),
     "USB": (NR7Y_MOD_USB, None),
@@ -677,6 +679,44 @@ def _nr7y_filter_setting(bit):
                'the two narrowest the radio has. FM and AM also show narrow '
                'as NFM and NAM.')
     return rs
+
+
+# The CW Keyer column (the "cwkeyer" extra) tells FMC from FM, and is only
+# editable on those two. CW is always On and AM and USB have none, so theirs is
+# read-only. CHIRP takes the picker's options from the first channel it loads,
+# so every row needs the same list, "--" included.
+NR7Y_KEYER_LIST = ["Off", "On", "--"]
+
+
+def _nr7y_keyer_setting(mod):
+    """The per-memory CW Keyer column for a stored modulation."""
+    if mod in (NR7Y_MOD_CW, NR7Y_MOD_FMC):
+        current = "On"
+    elif mod == NR7Y_MOD_FM:
+        current = "Off"
+    else:
+        current = "--"
+    val = RadioSettingValueList(NR7Y_KEYER_LIST,
+                                current_index=NR7Y_KEYER_LIST.index(current))
+    val.set_mutable(mod in (NR7Y_MOD_FM, NR7Y_MOD_FMC))
+    rs = RadioSetting("cwkeyer", "CW Keyer", val)
+    rs.set_doc('CW Keyer: On makes an FM or NFM channel FMC (FMCW), FM with '
+               'the CW keyer sending a keyed tone. CW channels are always On. '
+               'AM and USB have no keyer.')
+    return rs
+
+
+def _nr7y_keyer_on(memory):
+    """True if the memory's CW Keyer column asks for FMC.
+
+    A read-only On is a CW channel's. It is still there when the user changes
+    that channel's mode to FM, which must give plain FM. A memory from CSV or
+    another radio has no such column, or a foreign one: plain FM too.
+    """
+    if "cwkeyer" not in memory.extra:
+        return False
+    value = memory.extra["cwkeyer"].value
+    return value.get_mutable() and str(value) == "On"
 
 
 # Set RxA value
@@ -841,6 +881,15 @@ FM_BAND_LIST = [
 
 FM_TUNING_MODE_LIST = ["Frequency (VFO)", "Channel (MR)"]
 
+
+def fm_band_of(mem):
+    """The FM band the firmware runs on. A record never saved is erased flash,
+    whose band bits read as 3 (64-76 MHz); the firmware takes band 0 for it,
+    known by its 0xFFFF frequency, which a saved record never holds."""
+    if int(mem.fm_selected_frequency) == 0xFFFF:
+        return 0
+    return int(mem.fm_band) & 0x03
+
 # Widest range any band can reach, used when validating stored channels. A
 # channel is kept as long as *some* band could tune it: validating against only
 # the currently selected band would silently erase a perfectly good channel list
@@ -932,6 +981,7 @@ _NR7Y_ACTIONS_CW = {
     43: "REPEAT CW MSG 3",
     44: "REPEAT CW MSG 4",
     45: "PROPER ROGER",
+    46: "CW READ ITEM",
 }
 
 # The action number v1.4 and older stored -> its fixed ID, applied with the
@@ -1070,6 +1120,21 @@ _NR7Y_FMC_HANG_10MS_MIN = 1
 _NR7Y_FMC_HANG_10MS_MAX = 250
 _NR7Y_FMC_HANG_10MS_DEFAULT = 150
 
+# Code practice band noise level (shown 1-16), QSO drill difficulty and pile-up
+# size; mirror CW_PRACTICE_NOISE_LEVEL_*, CW_QSO_* and CW_QSO_PILE_* in
+# App/settings.h
+_NR7Y_CW_NOISE_LEVEL_MAX = 15
+_NR7Y_CW_NOISE_LEVEL_DEFAULT = 15
+_NR7Y_CW_QSO_DIFFICULTIES = ["Easy", "Medium", "Hard"]
+_NR7Y_CW_QSO_PILE_MAX = 4
+_NR7Y_CW_QSO_PILE_DEFAULT = 2
+
+# Practice callsigns' greatest length, 4-7, mirrors CW_CALL_LEN_* in App/settings.h.
+# 6 (the default) is no limit, and 7 adds portable calls.
+_NR7Y_CW_CALL_LEN_MIN = 4
+_NR7Y_CW_CALL_LEN_MAX = 7
+_NR7Y_CW_CALL_LEN_DEFAULT = 6
+
 # CW settings, one byte each from _NR7Y_CW_SETTINGS_ADDR: name -> (offset, min,
 # max, default), the same as s_cw_settings_limits in App/settings.c. A byte out
 # of range reads as the default.
@@ -1092,9 +1157,14 @@ _NR7Y_CW_FIELDS = {
     "usb_grounded":    (13, 0, 1, 0),   # CWgnd, hidden menu only
     "fmc_hang_10ms":   (14, _NR7Y_FMC_HANG_10MS_MIN, _NR7Y_FMC_HANG_10MS_MAX,
                         _NR7Y_FMC_HANG_10MS_DEFAULT),
-    "cw_static":       (15, 0, 1, 0),   # DK9BT CWstat
+    "noise":           (15, 0, 1, 0),
+    "noise_level":     (16, 0, _NR7Y_CW_NOISE_LEVEL_MAX, _NR7Y_CW_NOISE_LEVEL_DEFAULT),
+    "qso_difficulty":  (17, 0, len(_NR7Y_CW_QSO_DIFFICULTIES) - 1, 0),
+    "qso_pile":        (18, 1, _NR7Y_CW_QSO_PILE_MAX, _NR7Y_CW_QSO_PILE_DEFAULT),
+    "call_len":        (19, _NR7Y_CW_CALL_LEN_MIN, _NR7Y_CW_CALL_LEN_MAX, _NR7Y_CW_CALL_LEN_DEFAULT),
+    "enunciate":       (20, 0, 1, 0),
 }
-_NR7Y_CW_SETTINGS_SIZE = 16
+_NR7Y_CW_SETTINGS_SIZE = 21
 
 
 def _nr7y_unpack_v1_cw_settings(old):
@@ -1935,13 +2005,16 @@ class UVK5RadioEgzumer(chirp_common.CloneModeRadio):
         if int(_mem_chan.freq) not in (0, 0xFFFFFFFF):
             stored = (int(_mem_chan.modulation), int(_mem_chan.bandwidth))
 
-        # FMC reads as FM; an FM name written back leaves it FMC
-        if mod == 0 and stored is not None and stored[0] == NR7Y_MOD_FMC:
-            mod = NR7Y_MOD_FMC
-
-        _mem_chan.modulation = mod
+        # FMC is FM to the filter: turning the keyer on or off keeps the width
+        if stored is not None and stored[0] == NR7Y_MOD_FMC:
+            stored = (NR7Y_MOD_FM, stored[1])
         _mem_chan.bandwidth = _nr7y_resolve_filter(mod, name_bit, column_bit,
                                                    stored)
+
+        # The column alone decides FMC, never what the slot held before
+        if mod == NR7Y_MOD_FM and _nr7y_keyer_on(memory):
+            mod = NR7Y_MOD_FMC
+        _mem_chan.modulation = mod
 
     # Extract a high-level memory object from the low-level memory map
     # This is called to populate a memory in the UI
@@ -1993,6 +2066,7 @@ class UVK5RadioEgzumer(chirp_common.CloneModeRadio):
             # First, so it is the first extra column, the closest CHIRP puts
             # it to Mode
             mem.extra.append(_nr7y_filter_setting(0))
+            mem.extra.append(_nr7y_keyer_setting(NR7Y_MOD_FM))
 
             val = RadioSettingValueList(SET_OFF_ON_LIST)
             rs = RadioSetting("txLock", "TXLock", val)
@@ -2117,6 +2191,7 @@ class UVK5RadioEgzumer(chirp_common.CloneModeRadio):
         # puts it to Mode. Read after the mode table above, which may have
         # reset an invalid record.
         mem.extra.append(_nr7y_filter_setting(int(_mem.bandwidth)))
+        mem.extra.append(_nr7y_keyer_setting(int(_mem.modulation)))
 
         # TXLock
         enc = list_def(_mem.txLock, SET_OFF_ON_LIST, 0)
@@ -2466,7 +2541,7 @@ class UVK5RadioEgzumer(chirp_common.CloneModeRadio):
                     0, min(int(element.value) - 1, FM_CHANNELS_MAX - 1))
 
             elif elname == "fm_selected_frequency":
-                band_lo, band_hi = FM_BAND_LIMITS[int(_mem.fm_band) & 0x03]
+                band_lo, band_hi = FM_BAND_LIMITS[fm_band_of(_mem)]
                 try:
                     val2 = int(round(float(str(element.value).strip()) * 10))
                 except Exception:
@@ -3394,7 +3469,7 @@ class UVK5RadioEgzumer(chirp_common.CloneModeRadio):
 
         # int() matters: list_def hands back the bitwise object untouched when
         # the value is already in range, and that is not hashable.
-        tmpfmband = int(list_def(int(_mem.fm_band), FM_BAND_LIST, 0))
+        tmpfmband = int(list_def(fm_band_of(_mem), FM_BAND_LIST, 0))
         band_lo, band_hi = FM_BAND_LIMITS[tmpfmband]
         val = RadioSettingValueList(FM_BAND_LIST, FM_BAND_LIST[tmpfmband])
         rs = RadioSetting("fm_band", "Band", val)
@@ -4560,7 +4635,8 @@ class UVK5_NR7Y_Fusion(UVK5RadioEgzumer):
             rs_fw.set_doc("Effective speed of the copy practice drills: characters "
                           "play at the keyer speed with the gaps between them "
                           "stretched to this speed (Farnsworth). Off, or at or above "
-                          "the keyer speed, keeps normal spacing.")
+                          "the keyer speed, keeps normal spacing. Spacng in the "
+                          "practice menu.")
             cw.append(rs_fw)
         except Exception as e:
             LOG.error("CW Farnsworth speed: %s", e)
@@ -4572,10 +4648,90 @@ class UVK5_NR7Y_Fusion(UVK5RadioEgzumer):
                                                        auto_opts[self._cw_get("farnsworth_auto")]))
             rs_fa.set_doc("Narrow the copy practice spacing a step after 5 calls in a "
                           "row copied on the first listen, and widen it a step when a "
-                          "call has to be revealed.")
+                          "call has to be revealed. AutoSp in the practice menu.")
             cw.append(rs_fa)
         except Exception as e:
             LOG.error("CW Farnsworth auto: %s", e)
+
+        # CW enunciation
+        try:
+            en_opts = ["OFF", "ON"]
+            rs_en = RadioSetting("cw_enunciate", "CW Enunciation (CWenun)",
+                                 RadioSettingValueList(en_opts,
+                                                       en_opts[self._cw_get("enunciate")]))
+            rs_en.set_doc("Read the menu out in CW on the sidetone as it is moved "
+                          "through: each category, item and value. Also sends the "
+                          "mode after a MODE change, CPO on entering code practice, "
+                          "and a 5 at each step of the CW SPEED popup, which then "
+                          "stays open until closed. The CW READ ITEM key action "
+                          "works whatever this is set to. Powering on with side "
+                          "key 2 held turns this on and sets side key 2 to CW READ "
+                          "ITEM (short) and CW SPEED (long).")
+            cw.append(rs_en)
+        except Exception as e:
+            LOG.error("CW enunciation: %s", e)
+
+        # Code practice band noise
+        try:
+            noise_opts = ["OFF", "ON"]
+            rs_pn = RadioSetting("cw_practice_noise", "Code Practice Band Noise",
+                                 RadioSettingValueList(noise_opts,
+                                                       noise_opts[self._cw_get("noise")]))
+            rs_pn.set_doc("Play live receive audio from the VFO's frequency under the "
+                          "code practice sidetone and drills, as band noise. Tune a "
+                          "quiet frequency first. Noise in the practice menu.")
+            cw.append(rs_pn)
+        except Exception as e:
+            LOG.error("CW practice noise: %s", e)
+
+        try:
+            rs_pl = RadioSetting("cw_practice_noise_level", "Code Practice Noise Level",
+                                 RadioSettingValueInteger(
+                                     1, _NR7Y_CW_NOISE_LEVEL_MAX + 1,
+                                     self._cw_get("noise_level") + 1))
+            rs_pl.set_doc("How loud the band noise plays, 1-16, about 2 dB a step "
+                          "(NLevel in the practice menu)")
+            cw.append(rs_pl)
+        except Exception as e:
+            LOG.error("CW practice noise level: %s", e)
+
+        try:
+            rs_qd = RadioSetting("cw_qso_difficulty", "QSO Drill Difficulty",
+                                 RadioSettingValueList(
+                                     _NR7Y_CW_QSO_DIFFICULTIES,
+                                     _NR7Y_CW_QSO_DIFFICULTIES[self._cw_get("qso_difficulty")]))
+            rs_qd.set_doc("How the QSO drill's stations come on: Easy is strong, at "
+                          "your speed, on a paddle; Medium and Hard bring other "
+                          "speeds, weak and fading signals, bugs and straight keys, "
+                          "chirp, and impatient tail-enders (Diffic in the practice "
+                          "menu)")
+            cw.append(rs_qd)
+        except Exception as e:
+            LOG.error("CW QSO difficulty: %s", e)
+
+        try:
+            rs_qp = RadioSetting("cw_qso_pile", "QSO Drill Pile-up",
+                                 RadioSettingValueInteger(1, _NR7Y_CW_QSO_PILE_MAX,
+                                                          self._cw_get("qso_pile")))
+            rs_qp.set_doc("The most stations that call you at once in the QSO drill, "
+                          "1-4; how many come depends on how active you are (Pileup "
+                          "in the practice menu)")
+            cw.append(rs_qp)
+        except Exception as e:
+            LOG.error("CW QSO pile-up: %s", e)
+
+        try:
+            rs_cl = RadioSetting("cw_call_len", "Practice Callsign Length",
+                                 RadioSettingValueInteger(_NR7Y_CW_CALL_LEN_MIN,
+                                                          _NR7Y_CW_CALL_LEN_MAX,
+                                                          self._cw_get("call_len")))
+            rs_cl.set_doc("The longest callsign the send, copy and QSO drills use, "
+                          "4-7. They run 4-6 characters, so 6 is no limit; 7 adds "
+                          "portable calls such as K7ABC/P and W1AB/7 (CallLn in the "
+                          "practice menu)")
+            cw.append(rs_cl)
+        except Exception as e:
+            LOG.error("CW practice call length: %s", e)
 
         # CW Macros (4 messages)
         macros = RadioSettingGroup("cw_macros", "CW Macros")
@@ -4693,6 +4849,19 @@ class UVK5_NR7Y_Fusion(UVK5RadioEgzumer):
                              0 if idx == 0 else _NR7Y_CW_FARNSWORTH_WPM_MIN + idx - 1)
             elif name == "cw_farnsworth_auto":
                 self._cw_set("farnsworth_auto", ["OFF", "ON"].index(str(element.value)))
+            elif name == "cw_enunciate":
+                self._cw_set("enunciate", ["OFF", "ON"].index(str(element.value)))
+            elif name == "cw_practice_noise":
+                self._cw_set("noise", ["OFF", "ON"].index(str(element.value)))
+            elif name == "cw_practice_noise_level":
+                self._cw_set("noise_level", int(element.value) - 1)
+            elif name == "cw_qso_difficulty":
+                self._cw_set("qso_difficulty",
+                             _NR7Y_CW_QSO_DIFFICULTIES.index(str(element.value)))
+            elif name == "cw_qso_pile":
+                self._cw_set("qso_pile", element.value)
+            elif name == "cw_call_len":
+                self._cw_set("call_len", element.value)
             elif name.startswith("cw_msg"):
                 # "cw_msg1" → idx 1 … "cw_msg4" → idx 4
                 self._set_cw_msg(int(name[6:]), str(element.value))
@@ -4721,13 +4890,6 @@ class UVK5_NR7Y_Fusion(UVK5RadioEgzumer):
         return b if lo <= b <= hi else default
 
     def _cw_set(self, name, value):
-        # Preserve old DK9BT CWstat before editing FMChng would erase the
-        # layout discriminator. Leave read-only downloads byte-for-byte intact.
-        addr = _NR7Y_CW_SETTINGS_ADDR + 13
-        if (self._mmap_byte(addr) in (0, 1) and
-                self._mmap_byte(addr + 1) == self._mmap_byte(addr + 2) == 0xFF):
-            self._mmap_set(addr + 2, self._mmap_byte(addr))
-            self._mmap_set(addr, 0)
         off, lo, hi, _ = _NR7Y_CW_FIELDS[name]
         self._mmap_set(_NR7Y_CW_SETTINGS_ADDR + off, max(lo, min(hi, int(value))))
 

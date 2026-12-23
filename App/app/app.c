@@ -44,8 +44,6 @@
 #include "app/scanner.h"
 #ifdef ENABLE_CW_MODULATOR
     #include "app/cwapp.h"
-    #include "app/cwpopup.h"
-    #include "app/cwrit.h"
 #endif
 #if defined(ENABLE_UART) || defined(ENABLE_USB)
     #include "app/uart.h"
@@ -90,6 +88,9 @@
 #endif
 #ifdef ENABLE_CODE_PRACTICE
 #include "app/cpo.h"
+#endif
+#ifdef ENABLE_FEAT_NR7Y_CW_ENUNCIATE
+#include "app/cwenunciate.h"
 #endif
 #include "ui/welcome.h"
 
@@ -892,6 +893,9 @@ void APP_StartListening(FUNCTION_Type_t function)
 #ifdef ENABLE_VOICE
     if (gVoiceWriteIndex == 0)       // AM/FM RX mode will be set when the voice has finished
 #endif
+#ifdef ENABLE_FEAT_NR7Y_CW_ENUNCIATE
+    if (!CW_EnunciateOwnsAudio())    // set when the CW enunciation gives the audio back
+#endif
         RADIO_SetModulation(gRxVfo->Modulation);  // no need, set it now
 
     // Enable PA after BK4819 is in the correct AF mode, so any REG_47
@@ -1444,6 +1448,18 @@ static void HandleVox(void)
 }
 #endif
 
+#ifdef ENABLE_CW_MODULATOR
+static bool s_boot_monitor_triggered;
+
+// The boot trigger in APP_Update has yet to open the CW/SSB monitor. True only
+// until the next APP_Update pass, which opens it.
+bool APP_BootMonitorPending(void)
+{
+    return !s_boot_monitor_triggered && gMonitor &&
+        gCurrentFunction != FUNCTION_MONITOR && !gReducedService;
+}
+#endif
+
 void APP_Update(void)
 {
 #ifdef ENABLE_FEAT_F4HWN_K5VIEWER
@@ -1578,7 +1594,11 @@ void APP_Update(void)
         && !UI_MAIN_ShouldHoldScanResume())
 #else
     if (!SCANNER_IsScanning() && gScanStateDir != SCAN_OFF && gScheduleScanListen && !gPttIsPressed
-        && !UI_MAIN_ShouldHoldScanResume())
+        && !UI_MAIN_ShouldHoldScanResume()
+#ifdef ENABLE_FEAT_NR7Y_CW_ENUNCIATE
+        && !CW_EnunciateIsBusy()
+#endif
+        )
 #endif
     {   // scanning
         CHFRSCANNER_ContinueScanning();
@@ -1620,6 +1640,9 @@ void APP_Update(void)
 #ifdef ENABLE_VOICE
         && gVoiceWriteIndex == 0
 #endif
+#ifdef ENABLE_FEAT_NR7Y_CW_ENUNCIATE
+        && !CW_EnunciateIsBusy()
+#endif
 #ifdef ENABLE_FMRADIO_EMBEDDED
         && !gFmRadioMode
 #endif
@@ -1659,6 +1682,12 @@ void APP_Update(void)
             || gScanStateDir != SCAN_OFF
             || gCssBackgroundScan
             || gScreenToDisplay != DISPLAY_MAIN
+#ifdef ENABLE_CW_MODULATOR
+            || CW_LocalSidetoneHeld()  // keying without TX: the BK4819 plays the sidetone
+#endif
+#ifdef ENABLE_FEAT_NR7Y_CW_ENUNCIATE
+            || CW_EnunciateIsBusy()
+#endif
 #ifdef ENABLE_FMRADIO_EMBEDDED
             || gFmRadioMode
 #endif
@@ -1680,6 +1709,9 @@ void APP_Update(void)
     if (gPowerSaveCountdownExpired && gCurrentFunction == FUNCTION_POWER_SAVE
 #ifdef ENABLE_VOICE
         && gVoiceWriteIndex == 0
+#endif
+#ifdef ENABLE_FEAT_NR7Y_CW_ENUNCIATE
+        && !CW_EnunciateIsBusy()
 #endif
     ) {
         static bool goToSleep;
@@ -1948,41 +1980,6 @@ void CheckKeys(void)
     }
 }
 
-#ifdef ENABLE_CW_MODULATOR
-static bool cwDisplayFrozen;
-
-// Use the selected VFO so dual-watch polling cannot keep waking the LCD.
-static bool CWDisplayIdle(void)
-{
-#ifdef ENABLE_FEAT_F4HWN_ACTION_PICKER
-    if (gActionPickerKey)
-        return false;
-#endif
-    return gEeprom.CW_DISP_STATIC && gScreenToDisplay == DISPLAY_MAIN &&
-           gTxVfo && gTxVfo->Modulation == MODULATION_CW &&
-           gCurrentFunction != FUNCTION_TRANSMIT && gCW_State == CW_INACTIVE &&
-           !CW_LocalSidetoneHeld() && !gCW_PlaybackActive && !gCW_Recording &&
-           CW_Popup_Kind() == CW_POPUP_NONE && !CW_RIT_IsAdjusting() &&
-           !gLowBattery && !gVFOStateResumeCountdown_500ms &&
-           !gInputBoxIndex && !gWasFKeyPressed && !gKeypadLocked &&
-           gScanStateDir == SCAN_OFF && !APP_IsScreenSaverDisplayed();
-}
-
-bool APP_CWDisplayFrozen(void)
-{
-    return cwDisplayFrozen && CWDisplayIdle();
-}
-
-void APP_CWDisplayWake(void)
-{
-    if (cwDisplayFrozen) {
-        cwDisplayFrozen = false;
-        gUpdateDisplay = true;
-        gUpdateStatus = true;
-    }
-}
-#endif
-
 void APP_TimeSlice10ms(void)
 {
     gNextTimeslice = false;
@@ -2049,31 +2046,8 @@ void APP_TimeSlice10ms(void)
         UI_DisplayAudioScope();
 #endif
 
-#ifdef ENABLE_CW_MODULATOR
-    // Draw one final frame on return to RX and when the decode line expires.
-    // Infinite CWdisp must not keep periodic refreshes running.
-    static bool decodeVisible;
-    const bool showDecode = gCW_TxDisplayHoldoff_10ms != 0;
-    const bool freezeAfterDraw = CWDisplayIdle();
-    if (!freezeAfterDraw || showDecode != decodeVisible)
-        APP_CWDisplayWake();
-    decodeVisible = showDecode;
-    if (freezeAfterDraw && !cwDisplayFrozen) {
-        gUpdateDisplay = true;
-        gUpdateStatus = true;
-    }
-#endif
-
     bool gUpdateDisplayCurrent = gUpdateDisplay;
     bool gUpdateStatusCurrent  = gUpdateStatus;
-
-#ifdef ENABLE_CW_MODULATOR
-    // Leave redraws queued: a blocking LCD transfer can outlast the RF edge.
-    if (RADIO_CW_PaRamping()) {
-        gUpdateDisplayCurrent = false;
-        gUpdateStatusCurrent = false;
-    }
-#endif
 
     if (gUpdateDisplayCurrent) {
         gUpdateDisplay = false;
@@ -2107,9 +2081,6 @@ void APP_TimeSlice10ms(void)
     if (gUpdateStatusCurrent) {
         UI_DisplayStatus();
     }
-#ifdef ENABLE_CW_MODULATOR
-    cwDisplayFrozen = freezeAfterDraw;
-#endif
 
     #ifdef ENABLE_FEAT_F4HWN_K5VIEWER
     if (gUpdateDisplayCurrent || gUpdateStatusCurrent
@@ -2130,14 +2101,10 @@ void APP_TimeSlice10ms(void)
     // We wait until after the display has drawn (we are past GUI_DisplayScreen)
     // to avoid the lockup glitch that occurred when calling this before the
     // main loop.  The static flag ensures this fires exactly once per power-on.
+    if (APP_BootMonitorPending())
     {
-        static bool s_boot_monitor_triggered = false;
-        if (!s_boot_monitor_triggered && gMonitor &&
-            gCurrentFunction != FUNCTION_MONITOR && !gReducedService)
-        {
-            s_boot_monitor_triggered = true;
-            ACTION_Monitor();
-        }
+        s_boot_monitor_triggered = true;
+        ACTION_Monitor();
     }
 #endif
 
@@ -2623,16 +2590,9 @@ static void TX1750_Off(void)
 
 static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 {
-#ifdef ENABLE_CW_MODULATOR
-    APP_CWDisplayWake();
-#endif
 #ifdef ENABLE_CODE_PRACTICE
 	if (gCW_CpoActive) {
-		if (Key == KEY_EXIT) {
-			CPO_Exit();
-			gRequestDisplayScreen = DISPLAY_MAIN;
-			return;
-		}
+		// EXIT too: it closes a popup or the settings menu first, and quits practice from there
 		CPO_ProcessKeys(Key, bKeyPressed, bKeyHeld);
 		return;
 	}

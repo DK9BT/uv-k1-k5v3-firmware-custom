@@ -106,7 +106,9 @@ check(all(r.get_memory(ch + 1).empty for ch in range(448, 454)),
 check(raw(r, 448 * 16, 6 * 16) == b'\xFF' * 96, "legacy macro bytes erased")
 check(raw(r, 0x8000 + 448 * 2, 2) == b'\xFF\xFF', "attributes marked deleted")
 check(raw(r, 455 * 16, 16) == CHANNEL_455, "channel 456 (block 3) untouched")
-check(raw(r, 0xA208, 13) == CW_SETTINGS_V2, "CW settings unpacked to one byte each")
+check(raw(r, 0xA208, m._NR7Y_CW_SETTINGS_SIZE) ==
+      CW_SETTINGS_V2.ljust(m._NR7Y_CW_SETTINGS_SIZE, b'\xFF'),
+      "CW settings unpacked to one byte each, settings v1.x lacked left unset")
 check(r._cw_get("roger_type") == 0, "unset roger type reads as Normal")
 check(r._cw_get("display") == 0, "unset CW display time reads as 1000 ms")
 check(r._cw_get("sidetone") == 11, "sidetone code 2 is level 11")
@@ -137,21 +139,6 @@ check(r._get_cw_msg(1) == "", "no macro header: no macros")
 r._set_cw_msg(4, "NEW")
 check(raw(r, 0xD000, 16) == m._NR7Y_CW_MACRO_HDR and r._get_cw_msg(4) == "NEW",
       "macro save writes the header")
-
-# Editing FMC hang time must not turn a legacy DK9BT CWstat into CWgnd.
-for previous, expected in (
-        ((1, 255, 255), (0, 100, 1)),
-        ((0, 255, 255), (0, 100, 0)),
-        ((1, 150, 255), (1, 100, 255)),
-        ((1, 150, 0), (1, 100, 0)),
-        ((0, 150, 1), (0, 100, 1))):
-    image = bytearray(load(legacy_image())._mmap.get_packed())
-    image[0xA215:0xA218] = bytes(previous)
-    radio = load(bytes(image))
-    check(raw(radio, 0xA215, 3) == bytes(previous), "read preserves %s" % (previous,))
-    radio._cw_set("fmc_hang_10ms", 100)
-    check(raw(radio, 0xA215, 3) == bytes(expected), "CWgnd, FMChng, CWstat %s" % (expected,))
-
 
 # --- upload gate ------------------------------------------------------------
 def gate(reply, firmware="Brass v2.0"):

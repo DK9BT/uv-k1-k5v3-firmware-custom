@@ -30,8 +30,7 @@ uint32_t APP_SetFreqByStepAndLimits(VFO_Info_t *pInfo, int8_t direction, uint32_
 uint32_t APP_SetFrequencyByStep(VFO_Info_t *pInfo, int8_t direction);
 void     APP_Update(void);
 #ifdef ENABLE_CW_MODULATOR
-bool APP_CWDisplayFrozen(void);
-void APP_CWDisplayWake(void);
+bool     APP_BootMonitorPending(void);
 #endif
 void     APP_TimeSlice10ms(void);
 void     APP_TimeSlice500ms(void);

@@ -17,7 +17,6 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "app/app.h"
 #include "bitmaps.h"
 #include "driver/st7565.h"
 #include "fw_assets.h"
@@ -53,10 +52,6 @@ void UI_DrawBattery(uint8_t* bitmap, uint8_t level, uint8_t blink)
 
 void UI_DisplayBattery(uint8_t level, uint8_t blink)
 {
-#ifdef ENABLE_CW_MODULATOR
-    if (APP_CWDisplayFrozen())
-        return;
-#endif
     uint8_t bitmap[sizeof(BITMAP_BatteryLevel1)];
     UI_DrawBattery(bitmap, level, blink);
     ST7565_DrawLine(LCD_WIDTH - sizeof(bitmap), 0, bitmap, sizeof(bitmap));

@@ -81,12 +81,17 @@ static const CW_SettingLimits_t s_cw_settings_limits[CW_SETTINGS_SIZE] = {
     { 0, CW_DISPLAY_COUNT - 1, CW_DISPLAY_1S },                          // CW_DISPLAY_DURATION
     { 0, 1, 0 },                                                         // CW_USB_GROUNDED
     { FMC_HANG_10MS_MIN, FMC_HANG_10MS_MAX, FMC_HANG_10MS_DEFAULT },     // FMC_HANG_10MS
-    { 0, 1, 0 },                                                         // CW_DISP_STATIC
+    { 0, 1, 0 },                                                         // CW_PRACTICE_NOISE
+    { 0, CW_PRACTICE_NOISE_LEVEL_MAX, CW_PRACTICE_NOISE_LEVEL_DEFAULT }, // CW_PRACTICE_NOISE_LEVEL
+    { 0, CW_QSO_DIFFICULTIES - 1, CW_QSO_EASY },                         // CW_QSO_DIFFICULTY
+    { 1, CW_QSO_PILE_MAX, CW_QSO_PILE_DEFAULT },                         // CW_QSO_PILE
+    { CW_CALL_LEN_MIN, CW_CALL_LEN_MAX, CW_CALL_LEN_DEFAULT },           // CW_CALL_LEN
+    { 0, 1, 0 },                                                         // CW_ENUNCIATE
 };
 
 uint8_t gCW_KeyInputMenuSaved;
 
-_Static_assert(offsetof(EEPROM_Config_t, CW_DISP_STATIC) - offsetof(EEPROM_Config_t, CW_SETTINGS)
+_Static_assert(offsetof(EEPROM_Config_t, CW_ENUNCIATE) - offsetof(EEPROM_Config_t, CW_SETTINGS)
                == CW_SETTINGS_SIZE - 1, "CW settings fields don't match CW_SETTINGS_SIZE");
 #endif
 
@@ -536,20 +541,6 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
 
 #ifdef ENABLE_CW_MODULATOR
 	PY25Q16_ReadBuffer(CW_SETTINGS_ADDR, gEeprom.CW_SETTINGS, CW_SETTINGS_SIZE);
-	// Older DK9BT builds saved CWstat at +21 and left +22/+23 erased.
-	// Upstream saves a valid FMC hang byte even with FMC disabled. Check
-	// before applying defaults, so a saved CWgnd is never moved on its own.
-	if (gEeprom.CW_USB_GROUNDED <= 1 && gEeprom.FMC_HANG_10MS == 0xFF &&
-	    gEeprom.CW_DISP_STATIC == 0xFF) {
-		gEeprom.CW_DISP_STATIC = gEeprom.CW_USB_GROUNDED;
-		gEeprom.CW_USB_GROUNDED = 0;
-		gEeprom.FMC_HANG_10MS = FMC_HANG_10MS_DEFAULT;
-		const unsigned first = offsetof(EEPROM_Config_t, CW_USB_GROUNDED)
-		                     - offsetof(EEPROM_Config_t, CW_SETTINGS);
-		PY25Q16_WriteBuffer(CW_SETTINGS_ADDR + first, &gEeprom.CW_SETTINGS[first],
-		                    CW_SETTINGS_SIZE - first, false);
-	}
-
 	for (unsigned int i = 0; i < CW_SETTINGS_SIZE; i++) {
 		const CW_SettingLimits_t *lim = &s_cw_settings_limits[i];
 		if (gEeprom.CW_SETTINGS[i] < lim->min || gEeprom.CW_SETTINGS[i] > lim->max)
@@ -1109,7 +1100,7 @@ void SETTINGS_SaveVfoIndices(void)
 
 void SETTINGS_SaveVfoIndicesFlush(void)
 {
-    if (gScheduleVfoSave) {
+    if (gScheduleVfoSave && !PY25Q16_CacheLent()) {   // kept for when the cache is back
         gScheduleVfoSave = false;
         
         if (gVfoStateChanged) {
