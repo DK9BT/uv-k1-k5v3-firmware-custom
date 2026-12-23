@@ -3,11 +3,16 @@
 > [!WARNING]
 > **This is DK9BT’s unofficial test fork.** For everyday use, I recommend [Brian’s original Brass firmware](https://github.com/briand/uv-k1-k5v3-firmware-custom/releases).
 
-## Current DK9BT main
+## [DK9BT test release · Brass v3.1 with CW RX fade](https://github.com/DK9BT/uv-k1-k5v3-firmware-custom/releases/tag/cw-test-abc14698)
 
-This branch builds [Brass v3.1](https://github.com/briand/uv-k1-k5v3-firmware-custom/releases/tag/v3.1) with the 2.5 ms RX audio fade from [PR #86](https://github.com/briand/uv-k1-k5v3-firmware-custom/pull/86). It reduces the speaker click on the first CW key-down during active reception ([issue #85](https://github.com/briand/uv-k1-k5v3-firmware-custom/issues/85)). The fade adds about 2.5 ms to that first key-down and skips subsequent elements during hang time.
+[Download the test BIN](https://github.com/DK9BT/uv-k1-k5v3-firmware-custom/releases/download/cw-test-abc14698/brass.k1-k5v3.v3.1-dk9bt-rx-fade.bin) · [Flashing instructions](https://github.com/DK9BT/uv-k1-k5v3-firmware-custom/releases/tag/cw-test-abc14698) · [Issue #85](https://github.com/briand/uv-k1-k5v3-firmware-custom/issues/85) · [PR #86](https://github.com/briand/uv-k1-k5v3-firmware-custom/pull/86)
 
-The older test build below includes CWstat and separate TIM3 ramps. Current main uses Brian’s v3.1 display, PA and sidetone handling.
+This build adds one change to [Brian’s Brass v3.1](https://github.com/briand/uv-k1-k5v3-firmware-custom/releases/tag/v3.1). On the first CW key-down with active receive audio, it fades the audio out over 2.5 ms before switching to transmit. In my UV-K1 tests this significantly reduced the speaker click when receiving a strong signal.
+
+The fade adds about 2.5 ms to the first key-down. Subsequent elements during hang time skip it. The display, PA and sidetone follow Brian’s v3.1 implementation. CWstat and the separate TIM3 ramps remain available in the [earlier test release](https://github.com/DK9BT/uv-k1-k5v3-firmware-custom/releases/tag/cw-test-7595c69a).
+
+<details>
+<summary>Earlier test release with CWstat and TIM3 ramps</summary>
 
 ## [Earlier DK9BT test release — download and flashing instructions](https://github.com/DK9BT/uv-k1-k5v3-firmware-custom/releases/tag/cw-test-7595c69a)
 
@@ -17,6 +22,8 @@ The test build combines four changes on top of [Brian’s development branch](ht
 - **3.5 mm TRS key** — You can leave the TRS key input selected while installing firmware assets over the serial port. [Issue #67](https://github.com/briand/uv-k1-k5v3-firmware-custom/issues/67) · [PR #68](https://github.com/briand/uv-k1-k5v3-firmware-custom/pull/68)
 - **CWstat** — Enable **CW → CWstat** to reduce periodic interference by keeping the display static while listening. The display still updates when you key or use the controls. The default is **OFF**. [Issue #71](https://github.com/briand/uv-k1-k5v3-firmware-custom/issues/71) · [PR #72](https://github.com/briand/uv-k1-k5v3-firmware-custom/pull/72)
 - **CW PA bias and sidetone** — TIM3 shapes the start and end of each CW element with 5 ms raised-cosine ramps to reduce audible clicks. With break-in off, only the sidetone ramp runs. [Issue #73](https://github.com/briand/uv-k1-k5v3-firmware-custom/issues/73) · [PR #74](https://github.com/briand/uv-k1-k5v3-firmware-custom/pull/74)
+
+</details>
 
 ## 📦 [**Download prebuilt firmware to flash → Releases**](https://github.com/briand/uv-k1-k5v3-firmware-custom/releases)
 Pre-built `.bin` files and the matching CHIRP module are published with every release; you don't need to compile anything.
